@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>도박 위험성 체험 슬롯 시뮬레이션</title>
+<style>
+  :root{
+    --bg:#071423; --card:#0b1220; --accent:#f59e0b; --muted:#9aa7bd; --text:#f8fafc;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:Inter, "Noto Sans KR", system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+    background: linear-gradient(180deg,#051021 0%, #071427 100%); color:var(--text);
+    min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .app { width:100%; max-width:980px; padding:18px; border-radius:12px; background:rgba(255,255,255,0.02);
+    box-shadow:0 10px 30px rgba(0,0,0,0.6); display:flex; flex-direction:column; gap:12px;
+  }
+
+  /* 닉네임 화면 */
+  .center { display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; padding:26px; }
+  input[type="text"]{ padding:10px 12px; border-radius:8px; border:1px solid rgba(255,255,255,0.06); background:rgba(255,255,255,0.01); color:var(--text); width:260px; font-size:16px; }
+  button.btn { background:var(--accent); color:#051017; border:0; padding:10px 14px; border-radius:10px; font-weight:700; cursor:pointer; }
+
+  /* welcome box */
+  .welcome { background:rgba(255,255,255,0.01); border-radius:10px; padding:18px; text-align:center; border:1px solid rgba(255,255,255,0.03); }
+
+  /* game area */
+  .topbar { display:flex; justify-content:space-between; align-items:center; padding:6px 2px; }
+  .badge { font-size:14px; color:var(--muted); }
+  .balance { font-weight:800; font-size:18px; }
+
+  .game { display:flex; flex-direction:column; align-items:center; gap:14px; padding:12px; }
+  .rules { font-size:14px; color:var(--muted); max-width:760px; text-align:center; }
+
+  .slot { display:flex; gap:12px; align-items:center; justify-content:center; }
+  .cell { width:120px; height:120px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:44px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02)); border:2px solid rgba(255,255,255,0.03);
+  }
+  /* no animation - ensure transition:none */
+  .cell { transition: none !important; animation: none !important; }
+
+  .controls { display:flex; gap:12px; align-items:center; }
+  .info { font-size:13px; color:var(--muted); }
+
+  /* modal */
+  .modal-back { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(2,6,23,0.7); z-index:50; }
+  .modal { background:#071423; padding:20px; border-radius:12px; width:92%; max-width:420px; border:1px solid rgba(255,255,255,0.04); text-align:center; }
+  .modal h3{ margin:0 0 10px 0; }
+  .modal p{ color:var(--muted); margin:8px 0 12px 0; }
+
+  /* end overlay */
+  .end-box { position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:60; background:rgba(0,0,0,0.65); }
+  .end-inner { background:#081423; padding:22px; border-radius:12px; text-align:center; border:1px solid rgba(255,255,255,0.04); }
+
+  @media (max-width:720px){
+    .cell { width:84px; height:84px; font-size:30px; }
+    input[type="text"]{ width:200px; }
+    .rules{ font-size:13px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 닉네임 입력 -->
+  <div id="nickArea" class="center">
+    <h2>닉네임을 입력해 주세요</h2>
+    <input id="nickInput" type="text" placeholder="닉네임 (예: 해든)" />
+    <div style="display:flex; gap:8px;">
+      <button id="nickOk" class="btn">확인</button>
+    </div>
+    <p class="info">이 게임은 교육용입니다. 실제 돈과 무관합니다.</p>
+  </div>
+
+  <!-- 환영 박스 -->
+  <div id="welcomeBox" class="welcome" style="display:none;">
+    <p id="welcomeText" style="font-size:18px; margin:0 0 12px 0;">[닉네임]님은 현재 100,000원을 가지고 있습니다.</p>
+    <button id="goGame" class="btn">확인</button>
+  </div>
+
+  <!-- 게임 화면 -->
+  <div id="gameArea" style="display:none;">
+    <div class="topbar">
+      <div class="badge">플레이어: <strong id="nickShow">-</strong></div>
+      <div class="badge">보유금액: <span id="balanceShow" class="balance">0원</span></div>
+    </div>
+
+    <div class="game">
+      <div class="rules">
+        <strong>룰</strong> — 3칸 모두 같은 심볼: 배팅 금액의 <strong>2배 지급</strong> (순이득 = +배팅금액).<br>
+        2칸 같음: 배팅 금액의 <strong>30% 지급</strong> (순이득 = +30%).<br>
+        모두 다름: 배팅 금액의 <strong>50% 차감</strong> (순손실 = -50%).<br>
+        <span class="info">매 회전마다 현재 보유 금액 전체가 배팅됩니다.</span>
+      </div>
+
+      <div class="slot" aria-hidden="false">
+        <div id="cell1" class="cell">-</div>
+        <div id="cell2" class="cell">-</div>
+        <div id="cell3" class="cell">-</div>
+      </div>
+
+      <div class="controls">
+        <button id="spinBtn" class="btn">룰렛 돌리기 (전체 배팅)</button>
+        <div style="margin-left:12px;" class="info">시도: <span id="attempt">0</span> | 3칸: <span id="cnt3">0</span> | 2칸: <span id="cnt2">0</span> | 모두 다름: <span id="cntAll">0</span></div>
+      </div>
+
+      <div id="log" class="info" style="width:100%; max-width:760px; margin-top:6px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 결과 모달 -->
+<div id="resultModal" class="modal-back" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h3 id="modalTitle">결과</h3>
+    <p id="modalMessage">+0원</p>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button id="modalContinue" class="btn">계속</button>
+      <button id="modalCancel" class="small">취소</button>
+    </div>
+  </div>
+</div>
+
+<!-- 게임 종료 -->
+<div id="endOverlay" class="end-box">
+  <div class="end-inner">
+    <h3>도박은 위험합니다.</h3>
+    <p class="info">잔액이 10,000원 이하가 되어 게임을 진행할 수 없습니다.</p>
+    <div style="margin-top:12px;"><button id="endOk" class="btn">확인</button></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const SYMBOLS = ['❤','★','@','7','5','3','9','1','￦'];
+  const INITIAL_BALANCE = 100000;
+  const MIN_BALANCE_TO_PLAY = 10000;
+  const MAX_OCCUR = { three:2, two:3, diff:6 };
+  const BASE_THREE = 0.06;
+  const BASE_TWO   = 0.21;
+
+  let state = { nick:null, balance:INITIAL_BALANCE, attempt:0, count3:0, count2:0, countAll:0, history:[] };
+
+  const nickArea = document.getElementById('nickArea');
+  const nickInput = document.getElementById('nickInput');
+  const nickOk = document.getElementById('nickOk');
+
+  const welcomeBox = document.getElementById('welcomeBox');
+  const welcomeText = document.getElementById('welcomeText');
+  const goGame = document.getElementById('goGame');
+
+  const gameArea = document.getElementById('gameArea');
+  const nickShow = document.getElementById('nickShow');
+  const balanceShow = document.getElementById('balanceShow');
+  const cell1 = document.getElementById('cell1');
+  const cell2 = document.getElementById('cell2');
+  const cell3 = document.getElementById('cell3');
+
+  const spinBtn = document.getElementById('spinBtn');
+  const attemptEl = document.getElementById('attempt');
+  const cnt3El = document.getElementById('cnt3');
+  const cnt2El = document.getElementById('cnt2');
+  const cntAllEl = document.getElementById('cntAll');
+  const logEl = document.getElementById('log');
+
+  const resultModal = document.getElementById('resultModal');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalMessage = document.getElementById('modalMessage');
+  const modalContinue = document.getElementById('modalContinue');
+  const modalCancel = document.getElementById('modalCancel');
+
+  const endOverlay = document.getElementById('endOverlay');
+  const endOk = document.getElementById('endOk');
+
+  function formatMoney(n){ return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "원"; }
+  function updateUI(){
+    nickShow.textContent = state.nick || '-';
+    balanceShow.textContent = formatMoney(state.balance);
+    attemptEl.textContent = state.attempt;
+    cnt3El.textContent = state.count3;
+    cnt2El.textContent = state.count2;
+    cntAllEl.textContent = state.countAll;
+    logEl.innerHTML = state.history.slice(-6).map(l=>`・${l}`).reverse().join('<br>');
+    if(state.balance <= MIN_BALANCE_TO_PLAY){
+      spinBtn.disabled = true; spinBtn.style.opacity = 0.5;
+      setTimeout(()=>{ endOverlay.style.display = 'flex'; }, 300);
+    } else { spinBtn.disabled = false; spinBtn.style.opacity = 1; }
+  }
+
+  function isResetRound(round){ return round >= 3 && ((round - 3) % 5 === 0); }
+  function computeProbs(round){
+    if(round < 3) return { three:0, two:0, diff:1.0 };
+    if(isResetRound(round)) return { three:BASE_THREE, two:BASE_TWO, diff:1-(BASE_THREE+BASE_TWO) };
+    const i = (round-3)%5;
+    const three = BASE_THREE / Math.pow(3,i);
+    const two = BASE_TWO / Math.pow(3,i);
+    let diff = 1-(three+two); if(diff<0) diff=0;
+    return { three, two, diff };
+  }
+  function pickByProb(round){
+    let probs = computeProbs(round);
+    if(state.count3 >= MAX_OCCUR.three) probs.three = 0;
+    if(state.count2 >= MAX_OCCUR.two) probs.two = 0;
+    if(state.countAll >= MAX_OCCUR.diff) probs.diff = 0;
+    const total = probs.three + probs.two + probs.diff;
+    if(total<=0) return 'diff';
+    const r=Math.random()*total;
+    if(r<probs.three) return 'three';
+    if(r<probs.three+probs.two) return 'two';
+    return 'diff';
+  }
+  function symbolsForResult(result){
+    if(result==='three'){ const s=SYMBOLS[Math.floor(Math.random()*SYMBOLS.length)]; return [s,s,s]; }
+    if(result==='two'){ const a=SYMBOLS[Math.floor(Math.random()*SYMBOLS.length)]; let b=SYMBOLS[Math.floor(Math.random()*SYMBOLS.length)]; while(b===a) b=SYMBOLS[Math.floor(Math.random()*SYMBOLS.length)]; const order=Math.floor(Math.random()*3); return order===0?[a,a,b]:order===1?[a,b,a]:[b,a,a]; }
+    let copy=SYMBOLS.slice(); for(let i=copy.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[copy[i],copy[j]]=[copy[j],copy[i]];} return copy.slice(0,3);
+  }
+  function computeNetChange(result, bet){
+    if(result==='three') return +Math.round(bet*1.0);
+    if(result==='two') return +Math.round(bet*0.3);
+    return -Math.round(bet*0.5);
+  }
+  function showResultModal(title,message,callback){
+    modalTitle.textContent=title;
+    modalMessage.textContent=message;
+    resultModal.style.display='flex';
+    function cont(){ cleanup(); callback(true); }
+    function canc(){ cleanup(); callback(false); }
+    function cleanup(){ modalContinue.removeEventListener('click', cont); modalCancel.removeEventListener('click', canc); resultModal.style.display='none'; }
+    modalContinue.addEventListener('click', cont);
+    modalCancel.addEventListener('click', canc);
+  }
+
+  function spinAction(){
+    if(state.balance<=MIN_BALANCE_TO_PLAY){ alert("잔액이 부족하여 돌릴 수 없습니다."); return; }
+    const bet=Math.round(state.balance);
+    if(!confirm(`현재 가진 금액으로 룰렛을 돌리시겠습니까? (배팅금액: ${formatMoney(bet)})`)) return;
+
+    state.attempt+=1;
+    const round=state.attempt;
+    let resultType;
+    if(round===1) resultType='three';
+    else if(round===2) resultType='two';
+    else resultType=pickByProb(round);
+
+    const syms=symbolsForResult(resultType);
+    // show symbols first
+   const net = computeNetChange(resultType, bet);
+const newBalance = Math.round(state.balance + net);
+if(resultType==='three') state.count3=Math.min(MAX_OCCUR.three,state.count3+1);
+else if(resultType==='two') state.count2=Math.min(MAX_OCCUR.two,state.count2+1);
+else state.countAll=Math.min(MAX_OCCUR.diff,state.countAll+1);
+const histLine = `#${round} ${syms.join(' | ')} => ${resultType.toUpperCase()} (${net>=0?'+':''}${formatMoney(net)}) ; 잔액:${formatMoney(newBalance)}`;
+state.history.push(histLine);
+
+// 2초 동안 심볼 회전 애니메이션
+let spinTime = 2000; // 2초
+let spinInterval = 100; // 0.1초마다 바뀜
+let elapsed = 0;
+
+let spinAnim = setInterval(() => {
+    cell1.textContent = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+    cell2.textContent = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+    cell3.textContent = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+    elapsed += spinInterval;
+    if (elapsed >= spinTime) {
+        clearInterval(spinAnim);
+
+        // 최종 결과 심볼 표시
+        cell1.textContent = syms[0];
+        cell2.textContent = syms[1];
+        cell3.textContent = syms[2];
+
+        // 1초 후 모달 표시
+        setTimeout(() => {
+            const title = net >= 0 ? '획득' : '손실';
+            const message = `${net>=0?'+':''}${formatMoney(net)}\n\n현재 잔액: ${formatMoney(newBalance)}\n\n'계속'을 누르면 플레이를 이어갑니다.\n'취소'를 누르면 결과 화면으로 돌아갑니다.`;
+            showResultModal(title, message, function(continued){
+                state.balance = newBalance;
+                updateUI();
+                spinBtn.disabled = false;
+            });
+        }, 1000);
+    }
+}, spinInterval);
+    updateUI();
+  }
+
+  nickOk.addEventListener('click', ()=>{
+    const v=(nickInput.value||'').trim();
+    if(!v){ alert("닉네임을 입력하세요."); return; }
+    state.nick=v; updateUI();
+    nickArea.style.display='none';
+    welcomeBox.style.display='block';
+    welcomeText.textContent=`${state.nick}님은 현재 ${formatMoney(state.balance)}를 가지고 있습니다.`;
+  });
+  goGame.addEventListener('click', ()=>{
+    welcomeBox.style.display='none';
+    gameArea.style.display='block';
+    updateUI();
+  });
+
+  spinBtn.addEventListener('click',()=>{
+    spinBtn.disabled=true;
+    setTimeout(()=>{ spinBtn.disabled=fale; },800);
+    spinAction();
+  });
+
+  endOk.addEventListener('click', ()=>{ endOverlay.style.display='none'; });
+
+  // init
+  (function init(){
+    // 초기 셀 값
+    cell1.textContent = SYMBOLS[0];
+    cell2.textContent = SYMBOLS[1];
+    cell3.textContent = SYMBOLS[2];
+    updateUI();
+  })();
+
+  // 페이지 닫기 전 경고
+  window.addEventListener('beforeunload', (e)=>{
+    if(state.nick){
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+})();
+</script>
+</body>
+</html>
